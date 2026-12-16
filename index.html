@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>泉旭病媒 - 藥劑與耗材盤點及環境部申報系統</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div>
+        <div class="brand-sub">泉旭國際開發有限公司 ｜ 病媒防治業</div>
+        <h1 class="brand-title">藥劑與耗材盤點及環境部申報系統</h1>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-accent" id="btnAddItem">＋ 新增品項</button>
+        <button type="button" class="btn btn-header-ghost" id="btnAddUsage">＋ 登記外勤領退料</button>
+        <button type="button" class="btn btn-header-ghost" id="btnBackupJson">備份 JSON</button>
+        <label class="btn btn-header-ghost" style="margin:0;">
+          還原 JSON
+          <input type="file" id="inputImportJson" accept=".json,application/json" hidden />
+        </label>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- 統計總覽 -->
+      <section class="stats-grid" aria-label="盤點統計">
+        <div class="stat-card">
+          <div class="stat-label">總表品項數</div>
+          <div class="stat-value" id="statTotalItems">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">環境用藥項目</div>
+          <div class="stat-value" id="statPesticides">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">外勤領退料筆數</div>
+          <div class="stat-value" id="statUsageRows">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">盤盈虧異常項目</div>
+          <div class="stat-value danger" id="statDiscrepancy">0</div>
+        </div>
+      </section>
+
+      <!-- 三大工作表分頁 -->
+      <nav class="tabs-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="summary">1. 藥劑與耗材月底盤點總表</button>
+        <button type="button" class="tab-btn" data-tab="usage">2. 外勤每日領退料明細</button>
+        <button type="button" class="tab-btn" data-tab="epa">3. 環境部申報彙整檢核</button>
+      </nav>
+
+      <!-- 分頁 1：藥劑與耗材月底盤點總表 -->
+      <section id="tabSummary">
+        <div class="sheet-banner">
+          <div>
+            <strong>病媒防治業 — 環境用藥與耗材月底盤點總表（含自動核算與條碼欄位）</strong>
+            <span>說明：灰色底欄位為自動計算公式；「外勤淨消耗 (C)」自動加總第二分頁「外勤每日領退料明細」之實際淨消耗量。</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnExportSummaryCsv">匯出總表 CSV</button>
+        </div>
+
+        <div class="toolbar">
+          <input
+            type="search"
+            id="summarySearch"
+            class="form-control search-input"
+            placeholder="搜尋品項編號、條碼編號、品名、許可證字號或批號..."
+          />
+          <select id="summaryCatFilter" class="form-control filter-select">
+            <option value="all">全部類別</option>
+            <option value="環境用藥">環境用藥</option>
+            <option value="一般耗材">一般耗材</option>
+            <option value="施作器材">施作器材</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="sheet-table">
+            <thead>
+              <tr>
+                <th>品項編號</th>
+                <th>條碼編號</th>
+                <th>類別</th>
+                <th>藥劑/耗材品名</th>
+                <th>環境用藥許可證字號</th>
+                <th>批號</th>
+                <th>有效期限</th>
+                <th>計量單位</th>
+                <th class="num">期初庫存 (A)</th>
+                <th class="num">本月進貨 (B)</th>
+                <th class="num">外勤淨消耗 (C)</th>
+                <th class="num">帳面結存 (A+B-C)</th>
+                <th class="num">實際盤點量 (D)</th>
+                <th class="num">盤盈虧 (D-帳面)</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 分頁 2：外勤每日領退料明細 -->
+      <section id="tabUsage" class="hidden">
+        <div class="sheet-banner">
+          <div>
+            <strong>外勤技術人員 — 每日領退料與施作消耗明細表</strong>
+            <span>說明：選擇「品項編號」後將自動帶出藥劑品名與批號；填寫「領出數量」與「餘藥退回量」後，自動計算「實際淨消耗量」並同步扣除總表庫存。</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnAddUsageInline">＋ 新增領退料紀錄</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnExportUsageCsv">匯出明細 CSV</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <input
+            type="search"
+            id="usageSearch"
+            class="form-control search-input"
+            placeholder="搜尋日期、技術員姓名、客戶/案場名稱、品項編號或品名..."
+          />
+        </div>
+
+        <div class="table-wrap">
+          <table class="sheet-table">
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>技術員姓名</th>
+                <th>客戶/案場名稱</th>
+                <th>品項編號</th>
+                <th>藥劑/耗材品名 (自動帶出)</th>
+                <th>批號 (自動帶出)</th>
+                <th class="num">領出數量</th>
+                <th class="num">餘藥退回量</th>
+                <th class="num">實際淨消耗量</th>
+                <th>技術員確認</th>
+                <th>倉管覆核</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="usageTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 分頁 3：環境部申報彙整檢核 -->
+      <section id="tabEpa" class="hidden">
+        <div class="sheet-banner">
+          <div>
+            <strong>環境部《環境用藥管理資訊系統》每月申報數據檢核表</strong>
+            <span>說明：本表自動篩選並同步總表中的「環境用藥」項目，方便月底直接對照登打至環境部申報網站（不含一般耗材與器材）。</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnExportEpaCsv">匯出申報檢核 CSV</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="sheet-table">
+            <thead>
+              <tr>
+                <th>品項編號</th>
+                <th>環境用藥許可證字號</th>
+                <th>環境用藥名稱</th>
+                <th>批號</th>
+                <th>有效期限</th>
+                <th class="num">上月結存量</th>
+                <th class="num">本月購入量</th>
+                <th class="num">本月使用量 (依實際盤點核算)</th>
+                <th class="num">本月結存量 (實際盤點)</th>
+              </tr>
+            </thead>
+            <tbody id="epaTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-bar">
+      <span>資料自動儲存於本機瀏覽器（localStorage）；可隨時匯出各分頁 CSV 或整份 JSON 備份。</span>
+      <button type="button" class="btn btn-outline btn-sm" id="btnResetSample">重設為範本預設資料</button>
+    </footer>
+  </div>
+
+  <!-- 新增 / 編輯品項 Modal -->
+  <div class="modal-overlay" id="itemModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="itemModalTitle">新增品項</h2>
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="itemModal">✕</button>
+      </div>
+      <form id="itemForm">
+        <input type="hidden" id="editItemOrigCode" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="fCode">品項編號 *</label>
+            <input type="text" id="fCode" class="form-control" placeholder="例：P-005" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fBarcode">條碼編號</label>
+            <input type="text" id="fBarcode" class="form-control" placeholder="例：471000100105" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fCategory">類別 *</label>
+            <select id="fCategory" class="form-control" required>
+              <option value="環境用藥">環境用藥</option>
+              <option value="一般耗材">一般耗材</option>
+              <option value="施作器材">施作器材</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fUnit">計量單位 *</label>
+            <input type="text" id="fUnit" class="form-control" placeholder="例：瓶、支、包、片、台" required />
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="fName">藥劑/耗材品名 *</label>
+            <input type="text" id="fName" class="form-control" placeholder="例：賽滅寧乳劑 (1L)" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fPermit">環境用藥許可證字號</label>
+            <input type="text" id="fPermit" class="form-control" placeholder="例：環署衛製字第XXXX號（無則填 無）" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fBatch">批號</label>
+            <input type="text" id="fBatch" class="form-control" placeholder="例：L2601A（無則填 -）" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fExpiry">有效期限</label>
+            <input type="text" id="fExpiry" class="form-control" placeholder="例：2028/05/01（無則填 -）" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fOpening">期初庫存 (A) *</label>
+            <input type="number" id="fOpening" class="form-control" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fPurchased">本月進貨 (B) *</label>
+            <input type="number" id="fPurchased" class="form-control" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fActual">實際盤點量 (D) *</label>
+            <input type="number" id="fActual" class="form-control" step="0.01" min="0" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="itemModal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存品項</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新增 / 編輯外勤領退料 Modal -->
+  <div class="modal-overlay" id="usageModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="usageModalTitle">登記外勤每日領退料明細</h2>
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="usageModal">✕</button>
+      </div>
+      <form id="usageForm">
+        <input type="hidden" id="editUsageId" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="uDate">日期 *</label>
+            <input type="text" id="uDate" class="form-control" placeholder="YYYY/MM/DD" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="uTech">技術員姓名 *</label>
+            <input type="text" id="uTech" class="form-control" placeholder="例：王小明" required />
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="uClient">客戶/案場名稱 *</label>
+            <input type="text" id="uClient" class="form-control" placeholder="例：XX食品加工廠" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="uItemCode">品項編號 (或掃條碼) *</label>
+            <input type="text" id="uItemCode" list="itemCodeOptions" class="form-control" placeholder="選擇或輸入品項/條碼編號" required />
+            <datalist id="itemCodeOptions"></datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label">自動帶出（品名 / 批號）</label>
+            <input type="text" id="uAutoPreview" class="form-control" style="background:#f2f2f2;" readonly />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="uIssued">領出數量 *</label>
+            <input type="number" id="uIssued" class="form-control" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="uReturned">餘藥退回量 *</label>
+            <input type="number" id="uReturned" class="form-control" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="uTechConfirm">技術員確認</label>
+            <input type="text" id="uTechConfirm" class="form-control" placeholder="例：王小明" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="uWarehouse">倉管覆核</label>
+            <input type="text" id="uWarehouse" class="form-control" placeholder="例：陳小姐" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="usageModal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存領退料</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
